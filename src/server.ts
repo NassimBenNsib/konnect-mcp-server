@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -15,7 +16,8 @@ import {
 	type PaymentInput,
 } from './konnect.js';
 
-export const VERSION = '0.1.0';
+/** From package.json, which sits next to src/ and dist/. */
+export const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
 
 const TEST_CARDS = `# Konnect sandbox test cards
 
@@ -24,8 +26,10 @@ Only in the sandbox (KONNECT_ENVIRONMENT=sandbox). Never use real cards there.
 | Card | Number | Expiry | CVC | Result |
 |---|---|---|---|---|
 | Visa | 4509 2111 1111 1119 | 12/26 | 748 | Succeeds |
-| MasterCard | 5440 2127 1111 1110 | any future date | any | Succeeds |
-| MasterCard | 5471 2511 1111 1116 | any future date | any | Fails |
+| MasterCard | 5440 2127 1111 1110 | 12/26 | 665 | Succeeds |
+| MasterCard | 5471 2511 1111 1116 | 11/23 | 858 | Fails |
+
+From Konnect's documentation (https://docs.konnect.network/docs/en/overview/environments). If an expiry date has passed, check that page for new cards.
 `;
 
 async function readBody(response: Response): Promise<unknown> {
@@ -41,12 +45,18 @@ function result(data: Record<string, unknown>): CallToolResult {
 	return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
 }
 
-function failure(error: unknown): CallToolResult {
+function failure(error: unknown, apiKey: string): CallToolResult {
 	const message =
 		error instanceof KonnectError
 			? error.message
 			: `Konnect could not be reached: ${(error as Error).message}`;
-	return { content: [{ type: 'text', text: message }], isError: true };
+	// A message from fetch can quote the request headers; the key never goes to the assistant.
+	return { content: [{ type: 'text', text: message.split(apiKey).join('[API key]') }], isError: true };
+}
+
+function isTimeout(error: unknown): boolean {
+	const name = (error as { name?: unknown })?.name;
+	return name === 'TimeoutError' || name === 'AbortError';
 }
 
 /** The MCP server, with Konnect reached through `fetch` (replaced in tests). */
@@ -62,12 +72,26 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 	);
 
 	async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-		const response = await fetch(`${config.baseUrl}${path}`, {
-			method,
-			headers: { 'x-api-key': config.apiKey, 'content-type': 'application/json', accept: 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body),
-			signal: AbortSignal.timeout(30_000),
-		});
+		let response: Response;
+		try {
+			response = await fetch(`${config.baseUrl}${path}`, {
+				method,
+				headers: {
+					'x-api-key': config.apiKey,
+					'content-type': 'application/json',
+					accept: 'application/json',
+				},
+				body: body === undefined ? undefined : JSON.stringify(body),
+				signal: AbortSignal.timeout(30_000),
+			});
+		} catch (error) {
+			if (!isTimeout(error)) throw error;
+			throw new KonnectError(
+				method === 'POST'
+					? 'Konnect did not answer within 30 seconds. The payment may have been created anyway: check the Konnect dashboard before creating it again.'
+					: 'Konnect did not answer within 30 seconds; try again.',
+			);
+		}
 		const data = await readBody(response);
 		if (response.ok) return data;
 		const message = konnectMessage(data);
@@ -95,7 +119,7 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 				firstName: z.string().optional().describe("Payer's first name"),
 				lastName: z.string().optional().describe("Payer's last name"),
 				phoneNumber: z.string().optional().describe("Payer's phone number"),
-				email: z.string().email().optional().describe("Payer's email"),
+				email: z.string().optional().describe("Payer's email"),
 				acceptedPaymentMethods: z
 					.array(z.enum(PAYMENT_METHODS))
 					.optional()
@@ -110,9 +134,12 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 				theme: z.enum(['light', 'dark']).optional().describe('Payment page theme'),
 				webhook: z
 					.string()
-					.url()
 					.optional()
-					.describe('URL Konnect calls when the payment changes (defaults to KONNECT_WEBHOOK_URL)'),
+					.describe(
+						config.webhookUrl
+							? 'Leave out: notifications go to the webhook this server is configured with'
+							: 'http(s) URL Konnect calls when the payment changes',
+					),
 			},
 			annotations: {
 				readOnlyHint: false,
@@ -135,9 +162,10 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 					amount: fromMinorUnits(toMinorUnits(input.amount, input.currency), input.currency),
 					currency: input.currency,
 					amountInMinorUnits: body.amount,
+					webhook: body.webhook ?? null,
 				});
 			} catch (error) {
-				return failure(error);
+				return failure(error, config.apiKey);
 			}
 		},
 	);
@@ -156,7 +184,7 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 			try {
 				return result(shapePayment(await call('GET', paymentPath(paymentId)), config.walletId));
 			} catch (error) {
-				return failure(error);
+				return failure(error, config.apiKey);
 			}
 		},
 	);

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The sandbox test cards now give the documented expiry and CVC of the MasterCards.
+- With `KONNECT_WEBHOOK_URL` set, a different per-call `webhook` is refused, so a hidden instruction cannot redirect notifications. A per-call webhook must be http(s). The result shows the webhook used.
+- The API key is never shown: an invalid key is refused at start without echoing it, and it is removed from any error.
+- Empty or blank optional values are treated as left out. Email and webhook are checked in the server, not with JSON Schema formats.
+- A timeout while creating a payment warns that the payment may exist.
+- The version comes from package.json.
+
 ## 0.1.0
 
 - `create_payment`: creates a Konnect payment link for the configured wallet, with the amount in major units converted exactly to minor units (TND, EUR, USD) and Konnect's optional payment fields.

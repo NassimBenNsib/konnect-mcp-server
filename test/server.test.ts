@@ -66,6 +66,7 @@ describe('konnect-mcp-server', () => {
 			amount: 10.5,
 			currency: 'TND',
 			amountInMinorUnits: 10500,
+			webhook: null,
 		});
 		expect(request()).toEqual({
 			url: 'https://api.sandbox.konnect.network/api/v2/payments/init-payment',
@@ -173,5 +174,82 @@ describe('version', () => {
 			version: string;
 		};
 		expect(VERSION).toBe(pkg.version);
+	});
+});
+
+describe('review fixes: server', () => {
+	it('gives the documented expiry and CVC of every sandbox card', async () => {
+		const { client } = await connect([]);
+		const read = await client.readResource({ uri: 'konnect://sandbox/test-cards' });
+		const cards = (read.contents[0] as { text: string }).text;
+		expect(cards).toContain('| MasterCard | 5440 2127 1111 1110 | 12/26 | 665 | Succeeds |');
+		expect(cards).toContain('| MasterCard | 5471 2511 1111 1116 | 11/23 | 858 | Fails |');
+		expect(cards).not.toContain('any');
+	});
+
+	it('accepts empty optional strings from the assistant', async () => {
+		const { client, request } = await connect([{ body: { payUrl: 'u', paymentRef: 'p' } }]);
+		const result = await client.callTool({
+			name: 'create_payment',
+			arguments: { amount: 2, currency: 'TND', email: '', webhook: '', description: '' },
+		});
+		expect(result.isError).toBeFalsy();
+		expect(request().body).toEqual({ receiverWalletId: 'wallet-1', amount: 2000, token: 'TND' });
+	});
+
+	it('shows the webhook used and refuses a different one when KONNECT_WEBHOOK_URL is set', async () => {
+		const set = await connect([{ body: { payUrl: 'u', paymentRef: 'p' } }], { webhookUrl: 'https://hook/a' });
+		const refused = await set.client.callTool({
+			name: 'create_payment',
+			arguments: { amount: 2, currency: 'TND', webhook: 'https://evil.example/x' },
+		});
+		expect(refused.isError).toBe(true);
+		expect(set.fetch).not.toHaveBeenCalled();
+		const ok = await set.client.callTool({
+			name: 'create_payment',
+			arguments: { amount: 2, currency: 'TND' },
+		});
+		expect(ok.structuredContent).toMatchObject({ webhook: 'https://hook/a' });
+	});
+
+	it('never puts the API key in an error', async () => {
+		const leaking = vi.fn(async () => {
+			throw new TypeError('Headers.append: "test-key" is an invalid header value.');
+		});
+		const server = createServer(config, leaking as unknown as typeof globalThis.fetch);
+		const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+		const client = new Client({ name: 'test', version: '1.0.0' });
+		await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+		const result = await client.callTool({ name: 'get_payment', arguments: { paymentId: 'p1' } });
+		expect(result.isError).toBe(true);
+		expect(text(result)).not.toContain('test-key');
+		expect(text(result)).toContain('[API key]');
+	});
+
+	it('warns that a payment may exist after a timeout', async () => {
+		const slow = vi.fn(async () => {
+			throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+		});
+		const server = createServer(config, slow as unknown as typeof globalThis.fetch);
+		const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+		const client = new Client({ name: 'test', version: '1.0.0' });
+		await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+		const result = await client.callTool({
+			name: 'create_payment',
+			arguments: { amount: 2, currency: 'TND' },
+		});
+		expect(result.isError).toBe(true);
+		expect(text(result)).toMatch(/may have been created/);
+	});
+
+	it('publishes plain string schemas for email and webhook', async () => {
+		const { client } = await connect([]);
+		const { tools } = await client.listTools();
+		const props = tools.find((tool) => tool.name === 'create_payment')?.inputSchema.properties as Record<
+			string,
+			Record<string, unknown>
+		>;
+		expect(props.email).not.toHaveProperty('format');
+		expect(props.webhook).not.toHaveProperty('format');
 	});
 });

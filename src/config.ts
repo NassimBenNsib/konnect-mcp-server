@@ -13,6 +13,10 @@ export interface Config {
 export function readConfig(env: Record<string, string | undefined>): Config {
 	const apiKey = (env.KONNECT_API_KEY ?? '').trim();
 	if (apiKey === '') throw new Error('Set KONNECT_API_KEY to your Konnect API key');
+	// Never echo the key: an invalid one would end up in error messages otherwise.
+	if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+		throw new Error('KONNECT_API_KEY has spaces or characters an API key cannot have; paste it again');
+	}
 	const walletId = (env.KONNECT_WALLET_ID ?? '').trim();
 	if (walletId === '') throw new Error('Set KONNECT_WALLET_ID to the wallet that receives payments');
 

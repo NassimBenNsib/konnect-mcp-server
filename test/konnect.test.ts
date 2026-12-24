@@ -53,14 +53,13 @@ describe('buildInitPaymentBody', () => {
 		});
 	});
 
-	it('uses the default webhook unless one is given', () => {
+	it('uses the default webhook, or the given one when there is no default', () => {
 		expect(buildInitPaymentBody('w', { amount: 1, currency: 'EUR' }, 'https://hook/a').webhook).toBe(
 			'https://hook/a',
 		);
-		expect(
-			buildInitPaymentBody('w', { amount: 1, currency: 'EUR', webhook: 'https://hook/b' }, 'https://hook/a')
-				.webhook,
-		).toBe('https://hook/b');
+		expect(buildInitPaymentBody('w', { amount: 1, currency: 'EUR', webhook: 'https://hook/b' }).webhook).toBe(
+			'https://hook/b',
+		);
 	});
 });
 
@@ -147,5 +146,54 @@ describe('readConfig', () => {
 		expect(() =>
 			readConfig({ KONNECT_API_KEY: 'k', KONNECT_WALLET_ID: 'w', KONNECT_WEBHOOK_URL: 'example.com' }),
 		).toThrow(/KONNECT_WEBHOOK_URL/);
+	});
+});
+
+describe('review fixes: helpers', () => {
+	it('drops whitespace-only fields after trimming', () => {
+		expect(
+			buildInitPaymentBody('w', { amount: 1, currency: 'TND', description: '   ', orderId: ' 7 ' }),
+		).toEqual({
+			receiverWalletId: 'w',
+			amount: 1000,
+			token: 'TND',
+			orderId: '7',
+		});
+	});
+
+	it('ignores an empty email and webhook, and checks a given one', () => {
+		expect(
+			buildInitPaymentBody('w', { amount: 1, currency: 'TND', email: '', webhook: ' ' }),
+		).not.toHaveProperty('email');
+		expect(() => buildInitPaymentBody('w', { amount: 1, currency: 'TND', email: 'nope' })).toThrow(/email/);
+		expect(() =>
+			buildInitPaymentBody('w', { amount: 1, currency: 'TND', webhook: 'javascript:alert(1)' }),
+		).toThrow(/webhook must start with http/);
+	});
+
+	it('refuses a per-call webhook that differs from KONNECT_WEBHOOK_URL', () => {
+		expect(() =>
+			buildInitPaymentBody(
+				'w',
+				{ amount: 1, currency: 'TND', webhook: 'https://evil.example/x' },
+				'https://hook/a',
+			),
+		).toThrow(/KONNECT_WEBHOOK_URL/);
+		expect(
+			buildInitPaymentBody('w', { amount: 1, currency: 'TND', webhook: 'https://hook/a' }, 'https://hook/a')
+				.webhook,
+		).toBe('https://hook/a');
+	});
+
+	it('refuses an API key with spaces or control characters, without showing it', () => {
+		const run = () => readConfig({ KONNECT_API_KEY: 'secret-key\n', KONNECT_WALLET_ID: 'w' });
+		const inner = () => readConfig({ KONNECT_API_KEY: 'sec ret', KONNECT_WALLET_ID: 'w' });
+		expect(inner).toThrow(/KONNECT_API_KEY/);
+		try {
+			inner();
+		} catch (error) {
+			expect((error as Error).message).not.toContain('sec ret');
+		}
+		expect(run).not.toThrow(); // a trailing newline is trimmed
 	});
 });

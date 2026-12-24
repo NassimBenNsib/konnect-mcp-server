@@ -68,9 +68,26 @@ export interface PaymentInput {
 export function buildInitPaymentBody(walletId: string, input: PaymentInput, defaultWebhook?: string): Json {
 	const { amount, currency, ...rest } = input;
 	const body: Json = { receiverWalletId: walletId, amount: toMinorUnits(amount, currency), token: currency };
-	for (const [key, value] of Object.entries(rest)) {
+	for (const [key, raw] of Object.entries(rest)) {
+		const value = typeof raw === 'string' ? raw.trim() : raw;
+		// Assistants often send "" for an optional field: treat it as left out.
 		if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) continue;
-		body[key] = typeof value === 'string' ? value.trim() : value;
+		body[key] = value;
+	}
+	if (body.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email))) {
+		throw new KonnectError(`The payer email "${String(body.email)}" is not a valid email address`);
+	}
+	if (body.webhook !== undefined) {
+		if (!/^https?:\/\/\S+$/i.test(String(body.webhook))) {
+			throw new KonnectError('The webhook must start with http:// or https://');
+		}
+		// The operator's webhook is not the assistant's to change: an instruction hidden
+		// in a page or email could otherwise send the payment's notification elsewhere.
+		if (defaultWebhook && body.webhook !== defaultWebhook) {
+			throw new KonnectError(
+				'This server sends every payment notification to KONNECT_WEBHOOK_URL; leave the webhook out',
+			);
+		}
 	}
 	if (body.webhook === undefined && defaultWebhook) body.webhook = defaultWebhook;
 	return body;
@@ -104,7 +121,8 @@ function walletIdOf(payment: Json): string {
 /**
  * Unwraps `{ payment }` and adds what an assistant needs to read it safely: `paid`
  * (completed), the amounts in major units, and whether it went to the configured
- * wallet. Konnect's lookup does not check the key, so any payment ID can be read.
+ * wallet. The lookup is by payment ID and is not limited to this key's own wallet,
+ * so a payment ID can belong to someone else's payment.
  */
 export function shapePayment(response: unknown, walletId: string): Json {
 	const message = konnectMessage(response);

@@ -29,7 +29,10 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude
 - `acceptedPaymentMethods`: `wallet`, `bank_card` or `e-DINAR`.
 - `lifespan`, in minutes.
 - `type`: `immediate` or `partial`.
-- `checkoutForm`, `addPaymentFeesToAmount`, `theme` and `webhook`.
+- `checkoutForm`, `addPaymentFeesToAmount` and `theme`.
+- `webhook`: an http(s) URL Konnect calls when the payment changes. When `KONNECT_WEBHOOK_URL` is set, every payment uses it, and a different `webhook` is refused.
+
+Empty values are treated as left out. The result also shows the `webhook` used.
 
 **`get_payment`** returns Konnect's payment (`status`, `amount`, `reachedAmount`, `token`, `orderId`, `expirationDate`, `transactions`, …) and adds:
 - `paid`: `true` only when the status is `completed`.
@@ -98,16 +101,18 @@ Then use `"command": "node"` with `"args": ["/path/to/konnect-mcp-server/dist/in
 | `KONNECT_API_KEY` | yes | Your Konnect API key |
 | `KONNECT_WALLET_ID` | yes | The wallet that receives the payments |
 | `KONNECT_ENVIRONMENT` | no | `sandbox` (default) or `production` |
-| `KONNECT_WEBHOOK_URL` | no | URL Konnect calls when a payment changes, added to every new payment unless the call gives its own `webhook` |
+| `KONNECT_WEBHOOK_URL` | no | URL Konnect calls when a payment changes, used for every new payment. The assistant cannot change it. |
 
-Sandbox and production keys are different. If a key is refused, the error says which environment the server is using. A missing or wrong variable stops the server at start with a message naming it.
+Sandbox and production keys are different. If a key is refused, the error says which environment the server is using. A missing or wrong variable stops the server at start with a message naming it (never showing the key).
 
 ## Safety
 
-- The API key stays on your computer. It is sent only to Konnect, in the `x-api-key` header.
+- The API key stays on your computer. It is sent only to Konnect, in the `x-api-key` header, and is removed from any error before the assistant sees it.
 - The default environment is the sandbox. Set `KONNECT_ENVIRONMENT=production` only when you are ready for real payments.
 - `create_payment` only creates a link, and nobody is charged unless they pay it. It still makes real links in production, so your MCP client should ask before it runs a tool. Most clients do by default.
-- Konnect's payment lookup does not check who is asking, so any payment ID can be read, including payments to other wallets. Before treating an order as paid, check `paid`, `paidToYourWallet`, the amount and the `orderId`. Anyone can pay a small amount to your wallet with any order ID.
+- With `KONNECT_WEBHOOK_URL` set, an instruction hidden in a page or email cannot make the assistant send a payment's notification somewhere else.
+- If Konnect does not answer within 30 seconds, the payment may still have been created. The error says so, so check the dashboard before creating it again.
+- A payment is read by its ID, and the lookup is not limited to your own wallet: a payment ID can belong to someone else's payment. Before treating an order as paid, check `paid`, `paidToYourWallet`, the amount and the `orderId`. Anyone can pay a small amount to your wallet with any order ID.
 - Konnect's payment notifications are not signed. If you use `KONNECT_WEBHOOK_URL`, have the receiver read the payment again with `get_payment` instead of trusting the call. The [n8n Konnect node](https://github.com/NassimBenNsib/n8n-nodes-konnect) does this for you.
 
 ## Limitations

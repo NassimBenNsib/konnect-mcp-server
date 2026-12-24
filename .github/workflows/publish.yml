@@ -27,7 +27,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 'lts/*'
-          cache: 'npm'
+          # No npm cache in the release job, so a poisoned cache cannot reach a release.
           registry-url: 'https://registry.npmjs.org'
 
       - run: npm ci

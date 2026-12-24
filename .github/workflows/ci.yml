@@ -30,4 +30,14 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+
+      # The server supports Node 20, but vitest 5 needs Node 22 or newer: on 20,
+      # check that the built server starts and answers instead.
+      - name: Run tests
+        if: matrix.node-version != 20
+        run: npm test
+
+      - name: Start the built server
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            | KONNECT_API_KEY=ci KONNECT_WALLET_ID=ci timeout 10 node dist/index.js | grep -q '"serverInfo"'
