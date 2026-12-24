@@ -254,3 +254,25 @@ describe('review fixes: server', () => {
 		expect(props.webhook).not.toHaveProperty('format');
 	});
 });
+
+describe('webhook redaction', () => {
+	it('never shows the configured webhook, also in get_payment and errors', async () => {
+		const secret = 'https://n8n.example.com/webhook/7f3c-secret-token';
+		const { client } = await connect(
+			[
+				{ body: { payment: { id: 'p1', status: 'pending', webhook: secret, token: 'TND', amount: 1000 } } },
+				{ status: 400, body: { errors: [{ message: `Webhook ${secret} is not reachable` }] } },
+			],
+			{ webhookUrl: secret },
+		);
+		const read = await client.callTool({ name: 'get_payment', arguments: { paymentId: 'p1' } });
+		expect(JSON.stringify(read)).not.toContain('secret-token');
+		expect(read.structuredContent).toMatchObject({ webhook: 'KONNECT_WEBHOOK_URL', status: 'pending' });
+		const failed = await client.callTool({
+			name: 'create_payment',
+			arguments: { amount: 1, currency: 'TND' },
+		});
+		expect(failed.isError).toBe(true);
+		expect(JSON.stringify(failed)).not.toContain('secret-token');
+	});
+});

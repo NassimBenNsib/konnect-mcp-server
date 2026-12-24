@@ -41,17 +41,29 @@ async function readBody(response: Response): Promise<unknown> {
 	}
 }
 
-function result(data: Record<string, unknown>): CallToolResult {
-	return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+type Redact = (text: string) => string;
+
+/** Replaces the secrets in every string of a value, however deeply nested. */
+function redactValue(value: unknown, redact: Redact): unknown {
+	if (typeof value === 'string') return redact(value);
+	if (Array.isArray(value)) return value.map((entry) => redactValue(entry, redact));
+	if (typeof value === 'object' && value !== null) {
+		return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redactValue(entry, redact)]));
+	}
+	return value;
 }
 
-function failure(error: unknown, apiKey: string): CallToolResult {
+function result(data: Record<string, unknown>, redact: Redact): CallToolResult {
+	const safe = redactValue(data, redact) as Record<string, unknown>;
+	return { content: [{ type: 'text', text: JSON.stringify(safe, null, 2) }], structuredContent: safe };
+}
+
+function failure(error: unknown, redact: Redact): CallToolResult {
 	const message =
 		error instanceof KonnectError
 			? error.message
 			: `Konnect could not be reached: ${(error as Error).message}`;
-	// A message from fetch can quote the request headers; the key never goes to the assistant.
-	return { content: [{ type: 'text', text: message.split(apiKey).join('[API key]') }], isError: true };
+	return { content: [{ type: 'text', text: redact(message) }], isError: true };
 }
 
 function isTimeout(error: unknown): boolean {
@@ -61,6 +73,14 @@ function isTimeout(error: unknown): boolean {
 
 /** The MCP server, with Konnect reached through `fetch` (replaced in tests). */
 export function createServer(config: Config, fetch: typeof globalThis.fetch = globalThis.fetch): McpServer {
+	// Nothing the assistant sees may hold the key or the operator's webhook URL (which
+	// may carry a secret token): a message from fetch can quote the request headers, and
+	// Konnect's payment can include its webhook.
+	const secrets: Array<[string, string]> = [[config.apiKey, '[API key]']];
+	if (config.webhookUrl) secrets.push([config.webhookUrl, 'KONNECT_WEBHOOK_URL']);
+	const redact: Redact = (text) =>
+		secrets.reduce((out, [secret, name]) => out.split(secret).join(name), text);
+
 	const server = new McpServer(
 		{ name: 'konnect-mcp-server', version: VERSION },
 		{
@@ -155,18 +175,20 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 				if (typeof response?.payUrl !== 'string') {
 					throw new KonnectError(konnectMessage(response) ?? 'Konnect: the response had no payUrl');
 				}
-				return result({
-					payUrl: response.payUrl,
-					paymentRef: response.paymentRef,
-					environment: config.environment,
-					amount: fromMinorUnits(toMinorUnits(input.amount, input.currency), input.currency),
-					currency: input.currency,
-					amountInMinorUnits: body.amount,
-					// The operator's URL may hold a secret token, so only its name is shown.
-					webhook: config.webhookUrl ? 'KONNECT_WEBHOOK_URL' : (body.webhook ?? null),
-				});
+				return result(
+					{
+						payUrl: response.payUrl,
+						paymentRef: response.paymentRef,
+						environment: config.environment,
+						amount: fromMinorUnits(toMinorUnits(input.amount, input.currency), input.currency),
+						currency: input.currency,
+						amountInMinorUnits: body.amount,
+						webhook: body.webhook ?? null,
+					},
+					redact,
+				);
 			} catch (error) {
-				return failure(error, config.apiKey);
+				return failure(error, redact);
 			}
 		},
 	);
@@ -183,9 +205,9 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 		},
 		async ({ paymentId }) => {
 			try {
-				return result(shapePayment(await call('GET', paymentPath(paymentId)), config.walletId));
+				return result(shapePayment(await call('GET', paymentPath(paymentId)), config.walletId), redact);
 			} catch (error) {
-				return failure(error, config.apiKey);
+				return failure(error, redact);
 			}
 		},
 	);

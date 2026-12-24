@@ -107,7 +107,7 @@ Sandbox and production keys are different. If a key is refused, the error says w
 
 ## Safety
 
-- The API key stays on your computer. It is sent only to Konnect, in the `x-api-key` header, and is removed from any error before the assistant sees it.
+- The API key stays on your computer. It is sent only to Konnect, in the `x-api-key` header, and is removed from every result and error before the assistant sees it. So is `KONNECT_WEBHOOK_URL`, which may hold a secret token.
 - The default environment is the sandbox. Set `KONNECT_ENVIRONMENT=production` only when you are ready for real payments.
 - `create_payment` only creates a link, and nobody is charged unless they pay it. It still makes real links in production, so your MCP client should ask before it runs a tool. Most clients do by default.
 - With `KONNECT_WEBHOOK_URL` set, an instruction hidden in a page or email cannot make the assistant send a payment's notification somewhere else.
