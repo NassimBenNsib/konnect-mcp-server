@@ -32,7 +32,7 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude
 - `checkoutForm`, `addPaymentFeesToAmount` and `theme`.
 - `webhook`: an http(s) URL Konnect calls when the payment changes. When `KONNECT_WEBHOOK_URL` is set, every payment uses it, and a different `webhook` is refused.
 
-Empty values are treated as left out. The result also shows the `webhook` used.
+Empty values are treated as left out. The result shows the `webhook` you passed, or just `"KONNECT_WEBHOOK_URL"` for the configured one, which may hold a secret token.
 
 **`get_payment`** returns Konnect's payment (`status`, `amount`, `reachedAmount`, `token`, `orderId`, `expirationDate`, `transactions`, …) and adds:
 - `paid`: `true` only when the status is `completed`.

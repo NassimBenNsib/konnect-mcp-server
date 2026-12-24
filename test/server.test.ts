@@ -209,7 +209,8 @@ describe('review fixes: server', () => {
 			name: 'create_payment',
 			arguments: { amount: 2, currency: 'TND' },
 		});
-		expect(ok.structuredContent).toMatchObject({ webhook: 'https://hook/a' });
+		expect(ok.structuredContent).toMatchObject({ webhook: 'KONNECT_WEBHOOK_URL' });
+		expect(JSON.stringify(ok.content)).not.toContain('https://hook/a');
 	});
 
 	it('never puts the API key in an error', async () => {

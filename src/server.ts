@@ -162,7 +162,8 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 					amount: fromMinorUnits(toMinorUnits(input.amount, input.currency), input.currency),
 					currency: input.currency,
 					amountInMinorUnits: body.amount,
-					webhook: body.webhook ?? null,
+					// The operator's URL may hold a secret token, so only its name is shown.
+					webhook: config.webhookUrl ? 'KONNECT_WEBHOOK_URL' : (body.webhook ?? null),
 				});
 			} catch (error) {
 				return failure(error, config.apiKey);
