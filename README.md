@@ -39,6 +39,8 @@ Empty values are treated as left out. The result shows the `webhook` you passed,
 - `amountMajor` and `reachedAmountMajor`: the amounts in major units.
 - `paidToYourWallet`: whether the payment went to your `KONNECT_WALLET_ID`.
 
+The payment's `webhook`, if any, is shown as `[hidden]`, since webhook URLs often hold a secret token.
+
 Konnect reports `pending` or `completed`. There is no "expired" status, so compare `expirationDate` yourself. For partial payments, compare `reachedAmount` with `amount`.
 
 The server also has a resource, `konnect://sandbox/test-cards`, with Konnect's sandbox test cards.

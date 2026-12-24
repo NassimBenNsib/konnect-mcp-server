@@ -267,12 +267,35 @@ describe('webhook redaction', () => {
 		);
 		const read = await client.callTool({ name: 'get_payment', arguments: { paymentId: 'p1' } });
 		expect(JSON.stringify(read)).not.toContain('secret-token');
-		expect(read.structuredContent).toMatchObject({ webhook: 'KONNECT_WEBHOOK_URL', status: 'pending' });
+		expect(read.structuredContent).toMatchObject({ webhook: '[hidden]', status: 'pending' });
 		const failed = await client.callTool({
 			name: 'create_payment',
 			arguments: { amount: 1, currency: 'TND' },
 		});
 		expect(failed.isError).toBe(true);
 		expect(JSON.stringify(failed)).not.toContain('secret-token');
+	});
+});
+
+describe('webhook redaction, changed forms', () => {
+	it('hides a payment webhook in any form, and encoded copies in text', async () => {
+		const secret = 'https://N8N.example.com/webhook/7f3c secret-token';
+		const { client } = await connect(
+			[
+				{
+					body: {
+						payment: {
+							id: 'p1',
+							webhook: 'https://n8n.example.com/webhook/7f3c%20secret-token/',
+							note: `see ${encodeURIComponent(secret)} and /webhook/7f3c secret-token`,
+						},
+					},
+				},
+			],
+			{ webhookUrl: secret },
+		);
+		const read = await client.callTool({ name: 'get_payment', arguments: { paymentId: 'p1' } });
+		expect(JSON.stringify(read)).not.toMatch(/secret-token/);
+		expect(read.structuredContent).toMatchObject({ webhook: '[hidden]' });
 	});
 });

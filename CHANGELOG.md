@@ -4,7 +4,7 @@
 
 - The sandbox test cards now give the documented expiry and CVC of the MasterCards.
 - With `KONNECT_WEBHOOK_URL` set, a different per-call `webhook` is refused, so a hidden instruction cannot redirect notifications. A per-call webhook must be http(s). The result shows the webhook passed, or only the name `KONNECT_WEBHOOK_URL` for the configured one.
-- The API key and `KONNECT_WEBHOOK_URL` are never shown to the assistant: an invalid key is refused at start without echoing it, and both are replaced by their names in every result and error, including payments read with `get_payment`.
+- The API key and `KONNECT_WEBHOOK_URL` are never shown to the assistant: an invalid key is refused at start without echoing it, and both are replaced by their names in every result and error, including normalized or encoded copies. A payment's `webhook` from `get_payment` is shown as `[hidden]`.
 - Empty or blank optional values are treated as left out. Email and webhook are checked in the server, not with JSON Schema formats.
 - A timeout while creating a payment warns that the payment may exist.
 - The version comes from package.json.

@@ -43,6 +43,28 @@ async function readBody(response: Response): Promise<unknown> {
 
 type Redact = (text: string) => string;
 
+/**
+ * The ways a webhook URL can come back: as given, normalized, percent-encoded, and its
+ * path with query (which holds any token), longest first so each is replaced whole.
+ */
+function webhookForms(url: string | undefined): string[] {
+	if (!url) return [];
+	const forms = new Set([url]);
+	try {
+		const parsed = new URL(url);
+		forms.add(parsed.href);
+		const tail = parsed.pathname + parsed.search;
+		for (const part of [tail, decodeURIComponent(tail)]) if (part.length >= 8) forms.add(part);
+	} catch {
+		// not a URL: only the text as given is hidden
+	}
+	for (const form of [...forms]) {
+		forms.add(encodeURIComponent(form));
+		forms.add(form.replace(/\/+$/, ''));
+	}
+	return [...forms].filter((form) => form.length >= 8).sort((a, b) => b.length - a.length);
+}
+
 /** Replaces the secrets in every string of a value, however deeply nested. */
 function redactValue(value: unknown, redact: Redact): unknown {
 	if (typeof value === 'string') return redact(value);
@@ -77,7 +99,7 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 	// may carry a secret token): a message from fetch can quote the request headers, and
 	// Konnect's payment can include its webhook.
 	const secrets: Array<[string, string]> = [[config.apiKey, '[API key]']];
-	if (config.webhookUrl) secrets.push([config.webhookUrl, 'KONNECT_WEBHOOK_URL']);
+	for (const form of webhookForms(config.webhookUrl)) secrets.push([form, 'KONNECT_WEBHOOK_URL']);
 	const redact: Redact = (text) =>
 		secrets.reduce((out, [secret, name]) => out.split(secret).join(name), text);
 
@@ -205,7 +227,10 @@ export function createServer(config: Config, fetch: typeof globalThis.fetch = gl
 		},
 		async ({ paymentId }) => {
 			try {
-				return result(shapePayment(await call('GET', paymentPath(paymentId)), config.walletId), redact);
+				const payment = shapePayment(await call('GET', paymentPath(paymentId)), config.walletId);
+				// A payment's webhook may carry a secret token, in whatever form Konnect returns it.
+				if (typeof payment.webhook === 'string' && payment.webhook !== '') payment.webhook = '[hidden]';
+				return result(payment, redact);
 			} catch (error) {
 				return failure(error, redact);
 			}
