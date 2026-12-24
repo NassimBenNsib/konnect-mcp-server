@@ -1,0 +1,55 @@
+{
+  "name": "konnect-mcp-server",
+  "version": "0.1.0",
+  "description": "Unofficial MCP server for Konnect (konnect.network), the Tunisian payment gateway: create payment links and check payments from AI assistants",
+  "type": "module",
+  "bin": {
+    "konnect-mcp-server": "dist/index.js"
+  },
+  "main": "dist/server.js",
+  "files": [
+    "dist",
+    "!dist/**/*.map"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "prettier --check src test",
+    "format": "prettier --write src test",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "konnect",
+    "payments",
+    "tunisia",
+    "payment-gateway",
+    "ai"
+  ],
+  "author": "NassimBenNsib",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NassimBenNsib/konnect-mcp-server.git"
+  },
+  "homepage": "https://github.com/NassimBenNsib/konnect-mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/NassimBenNsib/konnect-mcp-server/issues"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

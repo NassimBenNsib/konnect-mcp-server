@@ -1,0 +1,45 @@
+# Publishes the package to npm with a provenance statement when a version tag
+# (for example 0.2.0) is pushed. The tag must match the version in package.json.
+#
+# One-time setup, either:
+#   A. npm Trusted Publisher (recommended): on npmjs.com, package settings →
+#      Trusted Publishers → GitHub Actions, this repository, workflow publish.yml.
+#   B. An npm granular token for this package, saved as the NPM_TOKEN secret.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - run: npm ci
+
+      - name: Check the tag matches package.json
+        run: test "$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
