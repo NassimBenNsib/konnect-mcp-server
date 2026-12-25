@@ -32,7 +32,11 @@
     "payment-gateway",
     "ai"
   ],
-  "author": "NassimBenNsib",
+  "author": {
+    "name": "Nassim BEN NSIB",
+    "email": "nassim.bennsib@hotmail.com",
+    "url": "https://github.com/NassimBenNsib"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

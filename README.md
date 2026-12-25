@@ -15,6 +15,7 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude
 - [Safety](#safety)
 - [Limitations](#limitations)
 - [Development](#development)
+- [Author](#author)
 
 ## Tools
 
@@ -140,6 +141,18 @@ npx @modelcontextprotocol/inspector -e KONNECT_API_KEY=... -e KONNECT_WALLET_ID=
 ```
 
 Releases are published from GitHub Actions with npm provenance (`.github/workflows/publish.yml`) when a version tag such as `0.1.0` is pushed. One-time setup: add an npm Trusted Publisher for this repository, or an `NPM_TOKEN` secret.
+
+## Author
+
+**Nassim BEN NSIB**, Software Engineer (AI, Data & Full Stack)
+
+- GitHub: [@NassimBenNsib](https://github.com/NassimBenNsib)
+- LinkedIn: [nassimbennsib](https://www.linkedin.com/in/nassimbennsib)
+- Email: [nassim.bennsib@hotmail.com](mailto:nassim.bennsib@hotmail.com)
+
+Also by the same author: n8n community nodes for [Konnect](https://github.com/NassimBenNsib/n8n-nodes-konnect), [Flouci](https://github.com/NassimBenNsib/n8n-nodes-flouci), [CinetPay](https://github.com/NassimBenNsib/n8n-nodes-cinetpay) and [PayPlug](https://github.com/NassimBenNsib/n8n-nodes-payplug).
+
+Bugs and feature requests: [open an issue](https://github.com/NassimBenNsib/konnect-mcp-server/issues). For freelance work or job opportunities (AI agents, MCP, payment integrations, Odoo), contact me on LinkedIn or by email.
 
 ## License
 
