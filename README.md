@@ -15,6 +15,7 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude
 - [Safety](#safety)
 - [Limitations](#limitations)
 - [Development](#development)
+- [Author](#author)
 
 ## Tools
 
